@@ -10,7 +10,7 @@ import {Install as UndockInstall} from '@docker/actions-toolkit/lib/undock/insta
 import * as context from './context.js';
 import * as stateHelper from './state-helper.js';
 
-const regctlDefaultVersion = 'v0.11.7';
+const regctlDefaultVersion = 'v0.12.0';
 const undockDefaultVersion = 'v0.15.0';
 
 actionsToolkit.run(
