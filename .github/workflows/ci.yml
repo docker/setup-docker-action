@@ -20,7 +20,7 @@ on:
   pull_request:
 
 env:
-  DOCKER_VERSION: v29.9.3
+  DOCKER_VERSION: v29.9.3 # renovate: docker
   DOCKER_BUILD_SUMMARY: false
 
 jobs:
@@ -30,14 +30,14 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-26.04-arm
-          - macos-26-large
-          - windows-latest
+          - ubuntu-26.04 # renovate: runner
+          - ubuntu-26.04-arm # renovate: runner
+          - macos-26-large # renovate: runner
+          - windows-2025 # renovate: runner
         version:
           - ""
-          - v29.9.3
-          - type=image,tag=29.9.3
+          - v29.9.3 # renovate: docker
+          - type=image,tag=29.9.3 # renovate: docker
     steps:
       -
         name: Checkout
@@ -54,10 +54,10 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-26.04-arm
-          - macos-26-large
-          - windows-latest
+          - ubuntu-26.04 # renovate: runner
+          - ubuntu-26.04-arm # renovate: runner
+          - macos-26-large # renovate: runner
+          - windows-2025 # renovate: runner
     steps:
       -
         name: Checkout
@@ -75,10 +75,10 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-26.04-arm
-          - macos-26-large
-          - windows-latest
+          - ubuntu-26.04 # renovate: runner
+          - ubuntu-26.04-arm # renovate: runner
+          - macos-26-large # renovate: runner
+          - windows-2025 # renovate: runner
     steps:
       -
         name: Checkout
@@ -103,10 +103,10 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-26.04-arm
-          - macos-26-large
-          - windows-latest
+          - ubuntu-26.04 # renovate: runner
+          - ubuntu-26.04-arm # renovate: runner
+          - macos-26-large # renovate: runner
+          - windows-2025 # renovate: runner
     steps:
       -
         name: Checkout
@@ -137,7 +137,7 @@ jobs:
           LIMA_START_ARGS: --cpus 4 --memory 8
 
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -187,7 +187,7 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - macos-26-large
+          - macos-26-large # renovate: runner
     steps:
       -
         name: Checkout
@@ -221,7 +221,7 @@ jobs:
           docker buildx imagetools inspect localhost:5000/name/app:latest --format '{{json .}}'
 
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       -
         name: Checkout
@@ -242,7 +242,7 @@ jobs:
           docker image inspect test
 
   set-host:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       -
         name: Checkout
@@ -259,7 +259,7 @@ jobs:
           docker context ls
 
   rootless:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       -
         name: Checkout
@@ -281,10 +281,10 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-26.04-arm
-          - macos-26-large
-          - windows-latest
+          - ubuntu-26.04 # renovate: runner
+          - ubuntu-26.04-arm # renovate: runner
+          - macos-26-large # renovate: runner
+          - windows-2025 # renovate: runner
     steps:
       -
         name: Checkout
@@ -304,7 +304,7 @@ jobs:
           DOCKER_HOST: ${{ steps.setup_docker.outputs.tcp }}
 
   undock-regctl-version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
