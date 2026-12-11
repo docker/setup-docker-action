@@ -3,10 +3,10 @@ https://www.npmjs.com/package/generate-license-file
 
 The following npm packages may be included in this product:
 
- - @sigstore/bundle@5.0.0
- - @sigstore/core@4.0.1
- - @sigstore/protobuf-specs@0.5.0
- - @sigstore/tuf@5.0.0
+ - @sigstore/bundle@5.0.1
+ - @sigstore/core@4.0.2
+ - @sigstore/protobuf-specs@0.5.2
+ - @sigstore/tuf@5.0.2
 
 These packages each contain the following license:
 
@@ -216,7 +216,7 @@ Apache License
 
 The following npm package may be included in this product:
 
- - @docker/actions-toolkit@0.109.0
+ - @docker/actions-toolkit@0.110.0
 
 This package contains the following license:
 
@@ -2049,11 +2049,12 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 -----------
 
-The following npm package may be included in this product:
+The following npm packages may be included in this product:
 
+ - @isaacs/nonrecursive-glob-match@1.1.0
  - path-scurry@1.11.1
 
-This package contains the following license:
+These packages each contain the following license:
 
 # Blue Oak Model License
 
@@ -2116,8 +2117,8 @@ software or this license, under any kind of legal claim.***
 The following npm packages may be included in this product:
 
  - jackspeak@3.4.0
- - minimatch@10.2.5
  - minimatch@10.2.6
+ - minimatch@11.0.12
 
 These packages each contain the following license:
 
@@ -2259,7 +2260,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The following npm package may be included in this product:
 
- - @sigstore/verify@4.1.2
+ - @sigstore/verify@4.1.4
 
 This package contains the following license:
 
@@ -3131,8 +3132,8 @@ SOFTWARE.
 The following npm packages may be included in this product:
 
  - @tufjs/canonical-json@2.0.0
- - @tufjs/models@5.0.0
- - tuf-js@6.0.0
+ - @tufjs/models@5.0.3
+ - tuf-js@6.0.3
 
 These packages each contain the following license:
 
@@ -3383,7 +3384,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 The following npm packages may be included in this product:
 
  - brace-expansion@5.0.12
- - brace-expansion@5.0.5
+ - brace-expansion@5.1.4
 
 These packages each contain the following license:
 
@@ -4078,7 +4079,7 @@ The following npm packages may be included in this product:
  - pump@2.0.1
  - pumpify@1.5.1
  - tar-stream@3.1.7
- - tar-stream@3.2.2
+ - tar-stream@3.3.0
 
 These packages each contain the following license:
 
