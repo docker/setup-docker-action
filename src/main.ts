@@ -11,7 +11,7 @@ import * as context from './context.js';
 import * as stateHelper from './state-helper.js';
 
 // renovate: datasource=custom.actions-toolkit depName=regclient
-const regctlDefaultVersion = 'v0.11.7';
+const regctlDefaultVersion = 'v0.12.0';
 // renovate: datasource=custom.actions-toolkit depName=undock
 const undockDefaultVersion = 'v0.15.0';
 
