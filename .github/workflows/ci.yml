@@ -20,7 +20,7 @@ on:
   pull_request:
 
 env:
-  DOCKER_VERSION: v29.9.3 # renovate: docker
+  DOCKER_VERSION: v29.10.1 # renovate: docker
   DOCKER_BUILD_SUMMARY: false
 
 jobs:
@@ -36,8 +36,8 @@ jobs:
           - windows-2025 # renovate: runner
         version:
           - ""
-          - v29.9.3 # renovate: docker
-          - type=image,tag=29.9.3 # renovate: docker
+          - v29.10.1 # renovate: docker
+          - type=image,tag=29.10.1 # renovate: docker
     steps:
       -
         name: Checkout
