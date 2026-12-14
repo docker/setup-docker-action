@@ -3,11 +3,18 @@ import fs from 'fs';
 import handlebars from 'handlebars';
 import os from 'os';
 import path from 'path';
+import * as io from '@actions/io';
+
+import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
+import {Exec} from '@docker/actions-toolkit/lib/exec.js';
+import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
 
 import {limaYamlData, limaUndockVersion} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
 
 const tmpDir = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'docker-install-'));
+
+vi.mock('@actions/io', {spy: true});
 
 afterEach(function () {
   fs.rmSync(tmpDir, {recursive: true, force: true});
@@ -53,6 +60,32 @@ describe('download', () => {
     const toolPath = await install.download();
     expect(fs.existsSync(toolPath)).toBe(true);
   }, 100000);
+});
+
+describe('install on macOS', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([true, false])('sets up Docker with limactl already installed: %s', async installed => {
+    vi.spyOn(os, 'platform').mockReturnValue('darwin');
+    vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
+    const which = vi.mocked(io.which);
+    if (installed) {
+      which.mockResolvedValueOnce('/usr/local/bin/limactl');
+    } else {
+      which.mockRejectedValueOnce(new Error('limactl not found'));
+    }
+    const download = vi.spyOn(LimaInstall.prototype, 'download').mockResolvedValue('lima.tar.gz');
+    const install = vi.spyOn(LimaInstall.prototype, 'install').mockResolvedValue('/tmp/bin/limactl');
+    vi.spyOn(Exec, 'exec').mockResolvedValue(0);
+    vi.spyOn(Docker, 'exec').mockResolvedValue(0);
+
+    await new Install({runDir: tmpDir}).install();
+
+    expect(which).toHaveBeenCalledWith('limactl', true);
+    expect(download).toHaveBeenCalledTimes(installed ? 0 : 1);
+    expect(install.mock.calls).toEqual(installed ? [] : [['lima.tar.gz']]);
+    expect(Exec.exec).toHaveBeenCalledWith('limactl', ['--version']);
+  });
 });
 
 describe('getRelease', () => {
