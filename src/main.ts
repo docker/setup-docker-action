@@ -2,12 +2,12 @@ import * as crypto from 'crypto';
 import path from 'path';
 import * as core from '@actions/core';
 import * as actionsToolkit from '@docker/actions-toolkit';
-import {Install} from '@docker/actions-toolkit/lib/docker/install.js';
 import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Install as RegclientInstall} from '@docker/actions-toolkit/lib/regclient/install.js';
 import {Install as UndockInstall} from '@docker/actions-toolkit/lib/undock/install.js';
 
 import * as context from './context.js';
+import {Install} from './install.js';
 import * as stateHelper from './state-helper.js';
 
 // renovate: datasource=custom.actions-toolkit depName=regclient

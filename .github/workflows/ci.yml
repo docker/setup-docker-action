@@ -91,11 +91,16 @@ jobs:
           daemon-config: |
             {
               "debug": true,
+              "labels": ["setup-docker-action=config-loaded"],
               "features": {
                 "containerd-snapshotter": true,
                 "embedded-containerd": ${{ runner.os == 'Windows' }}
               }
             }
+      -
+        name: Check daemon config
+        shell: bash
+        run: docker info --format '{{json .Labels}}' | jq -e 'index("setup-docker-action=config-loaded") != null'
 
   context:
     runs-on: ${{ matrix.os }}
@@ -135,6 +140,33 @@ jobs:
           version: ${{ env.DOCKER_VERSION }}
         env:
           LIMA_START_ARGS: --cpus 4 --memory 8
+
+  lima-vz:
+    runs-on: macos-26-large # renovate: runner
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      -
+        name: Prepare writable host mount
+        run: mkdir -p /tmp/lima
+      -
+        name: Set up Docker
+        uses: ./
+        with:
+          version: ${{ env.DOCKER_VERSION }}
+        env:
+          LIMA_START_ARGS: --vm-type=vz --mount-type=virtiofs
+      -
+        name: Check VZ and writable host mount
+        run: |
+          instance=docker-actions-toolkit
+          test "$(limactl list "$instance" --format '{{.VMType}}')" = vz
+          dir=$(mktemp -d /tmp/lima/mount-test.XXXXXX)
+          echo 'host marker' > "$dir/host"
+          test "$(limactl shell --workdir=/ "$instance" cat "$dir/host")" = 'host marker'
+          limactl shell --workdir=/ "$instance" touch "$dir/guest"
+          test -f "$dir/guest"
 
   build-linux:
     runs-on: ubuntu-26.04
@@ -266,14 +298,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       -
         name: Set up Docker
+        id: setup_docker
         uses: ./
         with:
           version: ${{ env.DOCKER_VERSION }}
           rootless: true
       -
-        name: List contexts
+        name: Check rootless daemon
+        env:
+          DOCKER_HOST: ${{ steps.setup_docker.outputs.sock }}
         run: |
-          docker context ls
+          docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fx 'name=rootless'
+          sock=${DOCKER_HOST#unix://}
+          test "$(stat -c %u "$(dirname "$sock")/docker.pid")" = "$(id -u)"
 
   tcp:
     runs-on: ${{ matrix.os }}

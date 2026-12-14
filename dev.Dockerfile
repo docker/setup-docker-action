@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24
+# renovate: datasource=github-releases depName=crazy-max/undock
+ARG UNDOCK_VERSION=0.15.0
+# renovate: datasource=github-releases depName=regclient/regclient
+ARG REGCTL_VERSION=v0.12.0
+
+FROM crazymax/undock:${UNDOCK_VERSION} AS undock
+FROM ghcr.io/regclient/regctl:${REGCTL_VERSION} AS regctl
 
 FROM node:${NODE_VERSION}-alpine AS base
 RUN apk add --no-cache cpio findutils git rsync
@@ -83,7 +90,15 @@ FROM deps AS test
 RUN --mount=type=bind,target=.,rw \
   --mount=type=cache,target=/src/.yarn/cache \
   --mount=type=cache,target=/src/node_modules \
+  --mount=type=bind,from=undock,source=/usr/local/bin/undock,target=/usr/bin/undock \
+  --mount=type=bind,from=regctl,source=/regctl,target=/usr/bin/regctl \
+  --mount=type=secret,id=GITHUB_TOKEN <<EOT
+  set -e
+  if [ -s /run/secrets/GITHUB_TOKEN ]; then
+    export GITHUB_TOKEN="$(cat /run/secrets/GITHUB_TOKEN)"
+  fi
   yarn run test --coverage --coverage.reportsDirectory=/tmp/coverage
+EOT
 
 FROM scratch AS test-coverage
 COPY --from=test /tmp/coverage /
