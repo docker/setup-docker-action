@@ -30,7 +30,7 @@
         ".github/workflows/ci.yml"
       ],
       "matchStrings": [
-        "- (?<depName>ubuntu|windows|macos)-(?<currentValue>[0-9][0-9a-z.-]*) # renovate: runner"
+        "(?<depName>ubuntu|windows|macos)-(?<currentValue>[0-9][0-9a-z.-]*) # renovate: runner"
       ],
       "datasourceTemplate": "github-runners",
       "versioningTemplate": "docker"
@@ -50,9 +50,9 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["src/main.ts"],
+      "managerFilePatterns": ["src/main.ts", "src/assets.ts", "dev.Dockerfile"],
       "matchStrings": [
-        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)[ \\t]*\\r?\\nconst \\w+ = '(?<currentValue>[^']+)';"
+        "renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)[ \\t]*\\r?\\n[ \\t]*(?:ARG \\w+=|(?:export )?const \\w+ = ')(?<currentValue>v?[0-9][0-9A-Za-z.+-]*)"
       ]
     }
   ],
