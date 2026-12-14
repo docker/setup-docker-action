@@ -135,11 +135,7 @@ export const limaYamlData = `
 # - https://github.com/lima-vm/lima/blob/master/templates/_images/ubuntu-lts.yaml
 # - https://github.com/lima-vm/lima/blob/master/templates/_images/ubuntu-24.04.yaml
 
-# VM type: "qemu" or "vz" (on macOS 13 and later).
-# The vmType can be specified only on creating the instance.
-# The vmType of existing instances cannot be changed.
-# Builtin default: "qemu"
-vmType: qemu
+vmType: vz
 
 # OS: "Linux".
 # Builtin default: "Linux"
@@ -195,9 +191,7 @@ mounts:
 - location: "/tmp/lima"
   writable: true
 
-# Mount type for above mounts, such as "reverse-sshfs" (from sshocker), "9p" (EXPERIMENTAL, from QEMU’s virtio-9p-pci, aka virtfs),
-# or "virtiofs" (EXPERIMENTAL, needs \`vmType: vz\`)
-# Builtin default: "reverse-sshfs" (for QEMU), "virtiofs" (for vz)
+# Use the mount type selected by the VM driver.
 mountType: null
 
 containerd:

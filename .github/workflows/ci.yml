@@ -134,20 +134,6 @@ jobs:
         name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       -
-        name: Set up Docker
-        uses: ./
-        with:
-          version: ${{ env.DOCKER_VERSION }}
-        env:
-          LIMA_START_ARGS: --cpus 4 --memory 8
-
-  lima-vz:
-    runs-on: macos-26-large # renovate: runner
-    steps:
-      -
-        name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      -
         name: Prepare writable host mount
         run: mkdir -p /tmp/lima
       -
@@ -156,7 +142,7 @@ jobs:
         with:
           version: ${{ env.DOCKER_VERSION }}
         env:
-          LIMA_START_ARGS: --vm-type=vz --mount-type=virtiofs
+          LIMA_START_ARGS: --cpus 4 --memory 8
       -
         name: Check VZ and writable host mount
         run: |
