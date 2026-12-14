@@ -87,6 +87,10 @@ jobs:
 
 ### Define custom `limactl start` arguments (macOS)
 
+The action uses Lima's VZ driver by default. For a different guest architecture
+or a QEMU-specific option such as `--mount-type=9p`, include `--vm-type=qemu`
+in `LIMA_START_ARGS`.
+
 You can define custom [`limactl start` arguments](https://lima-vm.io/docs/reference/limactl_start/)
 using the `LIMA_START_ARGS` environment variable to customize the VM:
 

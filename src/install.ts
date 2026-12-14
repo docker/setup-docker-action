@@ -775,7 +775,7 @@ EOF`,
       allowPositionals: true
     });
     // Arbitrary YAML expressions can override vmType after --vm-type.
-    return values.set !== undefined || values['vm-type'] !== 'vz';
+    return values.set !== undefined || values['vm-type'] === 'qemu';
   }
 
   public static limaCustomImages(): LimaImage[] {

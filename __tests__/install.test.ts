@@ -88,8 +88,9 @@ describe('getRelease', () => {
 describe('limaNeedsQemu', () => {
   afterEach(() => vi.unstubAllEnvs());
   test.each([
-    ['', true],
-    ['--cpus=2', true],
+    ['', false],
+    ['--cpus=2', false],
+    ['--vm-type=qemu', true],
     ['--vm-type=vz --mount-type=virtiofs', false],
     ['--vm-type vz', false],
     ['--vm-type="vz"', false],
@@ -99,7 +100,7 @@ describe('limaNeedsQemu', () => {
     ['--set ".message = \' --vm-type=vz\'"', true],
     ['--vm-type=vz --set ".vmType = \'qemu\'"', true],
     ['--set ".vmType = \'qemu\'" --vm-type=vz', true],
-    ['-- --vm-type=vz', true]
+    ['-- --vm-type=qemu', false]
   ])('requires QEMU for %s: %s', (args, expected) => {
     vi.stubEnv('LIMA_START_ARGS', args);
     expect(Install.limaNeedsQemu()).toBe(expected);
