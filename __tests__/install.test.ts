@@ -15,7 +15,7 @@ import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.j
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 import {Util} from '@docker/actions-toolkit/lib/util.js';
 
-import {undockDefaultVersion} from '../src/versions.js';
+import {limaDefaultVersion, undockDefaultVersion} from '../src/versions.js';
 import {limaYamlData} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
 
@@ -140,35 +140,44 @@ it('retries docker version while the daemon starts', async () => {
 });
 
 describe('install on macOS', () => {
-  it.each([true, false])('sets up Docker with limactl already installed: %s', async installed => {
-    vi.spyOn(os, 'platform').mockReturnValue('darwin');
-    vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
-    const which = vi.mocked(io.which);
-    if (installed) {
-      which.mockResolvedValueOnce('/usr/local/bin/limactl');
-    } else {
-      which.mockRejectedValueOnce(new Error('limactl not found'));
+  it.each([
+    {installed: true, version: 'v2.3.0', downloads: []},
+    {installed: false, version: undefined, downloads: [[limaDefaultVersion, true]]},
+    {installed: false, version: '  ', downloads: [[limaDefaultVersion, true]]},
+    {installed: false, version: ' v2.3.0 ', downloads: [['v2.3.0', true]]}
+  ])(
+    'sets up Docker with limactl installed=$installed and LIMA_VERSION=$version',
+    async ({installed, version, downloads}) => {
+      vi.stubEnv('LIMA_VERSION', version);
+      vi.spyOn(os, 'platform').mockReturnValue('darwin');
+      vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
+      const which = vi.mocked(io.which);
+      if (installed) {
+        which.mockResolvedValueOnce('/usr/local/bin/limactl');
+      } else {
+        which.mockRejectedValueOnce(new Error('limactl not found'));
+      }
+      const download = vi.spyOn(LimaInstall.prototype, 'download').mockResolvedValue('lima.tar.gz');
+      const install = vi.spyOn(LimaInstall.prototype, 'install').mockResolvedValue('/tmp/bin/limactl');
+      vi.spyOn(Exec, 'exec').mockResolvedValue(0);
+      vi.spyOn(Docker, 'exec').mockResolvedValue(0);
+
+      const instance = new Install({runDir: tmpDir});
+      vi.spyOn(Install, 'getRelease').mockResolvedValue({tag_name: 'v29.0.0'} as Awaited<
+        ReturnType<typeof Install.getRelease>
+      >);
+      vi.mocked(tc.downloadTool).mockResolvedValueOnce('docker.tgz');
+      vi.mocked(tc.extractTar).mockResolvedValueOnce(tmpDir);
+      vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+      await instance.download();
+      await instance.install();
+
+      expect(which).toHaveBeenCalledWith('limactl', true);
+      expect(download.mock.calls).toEqual(downloads);
+      expect(install.mock.calls).toEqual(installed ? [] : [['lima.tar.gz']]);
+      expect(Exec.exec).toHaveBeenCalledWith('limactl', ['--version']);
     }
-    const download = vi.spyOn(LimaInstall.prototype, 'download').mockResolvedValue('lima.tar.gz');
-    const install = vi.spyOn(LimaInstall.prototype, 'install').mockResolvedValue('/tmp/bin/limactl');
-    vi.spyOn(Exec, 'exec').mockResolvedValue(0);
-    vi.spyOn(Docker, 'exec').mockResolvedValue(0);
-
-    const instance = new Install({runDir: tmpDir});
-    vi.spyOn(Install, 'getRelease').mockResolvedValue({tag_name: 'v29.0.0'} as Awaited<
-      ReturnType<typeof Install.getRelease>
-    >);
-    vi.mocked(tc.downloadTool).mockResolvedValueOnce('docker.tgz');
-    vi.mocked(tc.extractTar).mockResolvedValueOnce(tmpDir);
-    vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
-    await instance.download();
-    await instance.install();
-
-    expect(which).toHaveBeenCalledWith('limactl', true);
-    expect(download).toHaveBeenCalledTimes(installed ? 0 : 1);
-    expect(install.mock.calls).toEqual(installed ? [] : [['lima.tar.gz']]);
-    expect(Exec.exec).toHaveBeenCalledWith('limactl', ['--version']);
-  });
+  );
 });
 
 describe('getRelease', () => {

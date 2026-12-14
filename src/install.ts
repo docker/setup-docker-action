@@ -256,7 +256,7 @@ export class Install {
     if (!(await Install.limaInstalled())) {
       await core.group('Download and install Lima', async () => {
         const lima = new LimaInstall({githubToken: this.githubToken});
-        const archive = await lima.download(limaDefaultVersion);
+        const archive = await lima.download(process.env.LIMA_VERSION?.trim() || limaDefaultVersion, true);
         await lima.install(archive);
       });
     }
