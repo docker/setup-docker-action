@@ -207,7 +207,7 @@ provision:
   script: |
     #!/bin/bash
     set -eux -o pipefail
-    archiveInstallLog=/var/log/docker-actions-toolkit-archive-install.log
+    archiveInstallLog=/var/log/setup-docker-action-archive-install.log
     command -v docker >/dev/null 2>&1 && exit 0
     if [ ! -e /etc/systemd/system/docker.socket.d/override.conf ]; then
       mkdir -p /etc/systemd/system/docker.socket.d

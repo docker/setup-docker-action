@@ -74,7 +74,7 @@ export class Install {
 
   private gitCommit: string | undefined;
 
-  private readonly limaInstanceName = 'docker-actions-toolkit';
+  private readonly limaInstanceName = 'setup-docker-action';
 
   constructor(opts: InstallOpts) {
     this.runDir = opts.runDir;
@@ -311,7 +311,7 @@ export class Install {
         await Exec.exec(`limactl ${limaStartArgs.join(' ')}`, [], {env: envs});
       } catch (e) {
         await this.printDarwinDiagnostics();
-        fsp
+        await fsp
           .readdir(limaDir)
           .then(files => {
             files
@@ -562,7 +562,7 @@ EOF`,
     await this.printDarwinGuestCommandOutput('Archive install script log', [
       'sudo',
       'cat',
-      '/var/log/docker-actions-toolkit-archive-install.log'
+      '/var/log/setup-docker-action-archive-install.log'
     ]);
     await this.printDarwinGuestCommandOutput('Docker daemon logs', [
       'sudo',

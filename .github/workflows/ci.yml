@@ -146,7 +146,7 @@ jobs:
       -
         name: Check VZ and writable host mount
         run: |
-          instance=docker-actions-toolkit
+          instance=setup-docker-action
           test "$(limactl list "$instance" --format '{{.VMType}}')" = vz
           dir=$(mktemp -d /tmp/lima/mount-test.XXXXXX)
           echo 'host marker' > "$dir/host"
