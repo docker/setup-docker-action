@@ -1,4 +1,5 @@
 import {describe, expect, vi, test, beforeEach, afterEach, it} from 'vitest';
+import * as child_process from 'child_process';
 import fs from 'fs';
 import fsp from 'fs/promises';
 import handlebars from 'handlebars';
@@ -12,6 +13,7 @@ import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Exec} from '@docker/actions-toolkit/lib/exec.js';
 import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
+import {Util} from '@docker/actions-toolkit/lib/util.js';
 
 import {limaYamlData, limaUndockVersion} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
@@ -28,6 +30,7 @@ beforeEach(() => {
 
 vi.mock('@actions/io', {spy: true});
 vi.mock('@actions/tool-cache', {spy: true});
+vi.mock('child_process', {spy: true});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -117,6 +120,22 @@ it('requires a completed download before installation', async () => {
   const instance = new Install({runDir: tmpDir});
   expect(() => instance.toolDir).toThrow('Run download first');
   await expect(instance.install()).rejects.toThrow('Run download first');
+});
+
+it('retries docker version while the daemon starts', async () => {
+  const instance = localDownload();
+  vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+  await instance.download();
+  vi.mocked(io.which).mockResolvedValueOnce('/bin/bash');
+  vi.mocked(child_process.spawn).mockReturnValueOnce(new child_process.ChildProcess());
+  vi.spyOn(Util, 'sleep').mockResolvedValue(undefined);
+  const probe = vi
+    .spyOn(Exec, 'getExecOutput')
+    .mockRejectedValueOnce(new Error('daemon unavailable'))
+    .mockResolvedValueOnce({exitCode: 0, stdout: '', stderr: ''});
+  vi.spyOn(Docker, 'exec').mockResolvedValue(0);
+  await instance.install();
+  expect(probe).toHaveBeenCalledTimes(2);
 });
 
 describe('install on macOS', () => {

@@ -347,7 +347,7 @@ export class Install {
     await io.mkdirP(this.runDir);
 
     const daemonConfigPath = path.join(this.runDir, 'daemon.json');
-    await fs.writeFileSync(daemonConfigPath, '{}');
+    fs.writeFileSync(daemonConfigPath, '{}');
 
     let daemonConfig = undefined;
     const daemonConfigDefaultPath = '/etc/docker/daemon.json';
@@ -399,7 +399,7 @@ export class Install {
       }
       core.info(`[command] ${cmd}`); // https://github.com/actions/toolkit/blob/3d652d3133965f63309e4b2e1c8852cdbdcb3833/packages/exec/src/toolrunner.ts#L47
       const sudo = this.rootless ? '' : 'sudo ';
-      const proc = await child_process.spawn(
+      const proc = child_process.spawn(
         // We can't use Exec.exec here because we need to detach the process to
         // avoid killing it when the action finishes running. Even if detached,
         // we also need to run dockerd in a subshell and unref the process so
@@ -419,30 +419,21 @@ EOF`,
       await Util.sleep(3);
       const retries = 10;
       await retry(
-        async bail => {
-          try {
-            await Exec.getExecOutput(`docker version`, undefined, {
-              silent: true,
-              env: Object.assign({}, envs, {
-                DOCKER_HOST: dockerHost,
-                DOCKER_CONTENT_TRUST: 'false'
-              }) as {
-                [key: string]: string;
-              }
-            });
-          } catch (e) {
-            bail(e);
-          }
-        },
+        () =>
+          Exec.getExecOutput('docker version', undefined, {
+            silent: true,
+            env: {...envs, DOCKER_HOST: dockerHost, DOCKER_CONTENT_TRUST: 'false'}
+          }),
         {
-          retries: retries,
+          retries,
           minTimeout: 1000,
+          factor: 1,
           onRetry: (err, i) => {
             core.info(`${err}. Retrying (${i}/${retries})...`);
           }
         }
       );
-      core.info(`Docker daemon started started successfully`);
+      core.info(`Docker daemon started successfully`);
     });
 
     await core.group('Create Docker context', async () => {
