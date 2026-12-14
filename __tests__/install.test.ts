@@ -15,7 +15,8 @@ import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.j
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 import {Util} from '@docker/actions-toolkit/lib/util.js';
 
-import {limaYamlData, limaUndockVersion} from '../src/assets.js';
+import {undockDefaultVersion} from '../src/versions.js';
+import {limaYamlData} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
 
 let tmpDir: string;
@@ -238,12 +239,11 @@ describe('limaYamlData', () => {
       srcType: 'image',
       srcArchiveVersion: '29.0.0',
       srcArchiveChannel: 'stable',
-      srcImageTag: '29.0.0',
-      undockVersion: limaUndockVersion
+      srcImageTag: '29.0.0'
     });
 
     expect(limaCfg).toContain(
-      `url="https://github.com/crazy-max/undock/releases/download/v${limaUndockVersion}/undock_${limaUndockVersion}_linux_$arch.tar.gz"`
+      `url="https://github.com/crazy-max/undock/releases/download/${undockDefaultVersion}/undock_${undockDefaultVersion.slice(1)}_linux_$arch.tar.gz"`
     );
   });
 });

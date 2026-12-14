@@ -18,13 +18,11 @@ import {Regctl} from '@docker/actions-toolkit/lib/regclient/regctl.js';
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 import {Util} from '@docker/actions-toolkit/lib/util.js';
 
-import {limaYamlData, dockerServiceLogsPs1, setupDockerWinPs1, limaUndockVersion} from './assets.js';
+import {limaYamlData, dockerServiceLogsPs1, setupDockerWinPs1} from './assets.js';
+import {limaDefaultVersion} from './versions.js';
 
 import {GitHubRelease} from '@docker/actions-toolkit/lib/types/github/github.js';
 import {Image} from '@docker/actions-toolkit/lib/types/oci/config.js';
-
-// renovate: datasource=custom.actions-toolkit depName=lima
-const limaDefaultVersion = 'v2.3.1';
 
 export interface InstallSourceImage {
   type: 'image';
@@ -285,8 +283,7 @@ export class Install {
         srcType: src.type,
         srcArchiveVersion: this._version, // Use the resolved version (e.g. latest -> 27.4.0)
         srcArchiveChannel: srcArchive.channel,
-        srcImageTag: (src as InstallSourceImage).tag,
-        undockVersion: limaUndockVersion
+        srcImageTag: (src as InstallSourceImage).tag
       });
       core.info(`Writing lima config to ${path.join(limaDir, 'lima.yaml')}`);
       fs.writeFileSync(path.join(limaDir, 'lima.yaml'), limaCfg);

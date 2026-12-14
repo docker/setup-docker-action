@@ -1,6 +1,8 @@
 import fs from 'fs';
 import {Context} from '@docker/actions-toolkit/lib/context.js';
 
+import {undockDefaultVersion} from './versions.js';
+
 export const setupDockerWinPs1 = (): string => {
   return get('docker-setup-win.ps1', setupDockerWinPs1Data);
 };
@@ -9,22 +11,12 @@ export const dockerServiceLogsPs1 = (): string => {
   return get('docker-service-logs.ps1', dockerServiceLogsPs1Data);
 };
 
-export const limaYaml = (): string => {
-  return get('lima.yaml', limaYamlData);
-};
-
-// renovate: datasource=github-releases depName=crazy-max/undock
-export const limaUndockVersion = '0.15.0';
-
-const get = (filename: string, data: string, mode?: string): string => {
+const get = (filename: string, data: string): string => {
   const assetPath = Context.tmpName({
     template: `docker-asset-XXXXXX-${filename}`,
     tmpdir: Context.tmpDir()
   });
   fs.writeFileSync(assetPath, data);
-  if (mode) {
-    fs.chmodSync(assetPath, mode);
-  }
   return assetPath;
 };
 
@@ -267,7 +259,7 @@ provision:
         x86_64) arch=amd64;;
         aarch64) arch=arm64;;
       esac
-      url="https://github.com/crazy-max/undock/releases/download/v{{undockVersion}}/undock_{{undockVersion}}_linux_$arch.tar.gz"
+      url="https://github.com/crazy-max/undock/releases/download/${undockDefaultVersion}/undock_${undockDefaultVersion.slice(1)}_linux_$arch.tar.gz"
 
       wget "$url" -O /tmp/undock.tar.gz
       tar -C /usr/local/bin -xvf /tmp/undock.tar.gz
