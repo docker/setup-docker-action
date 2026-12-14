@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import * as io from '@actions/io';
 
+import {Context} from '@docker/actions-toolkit/lib/context.js';
 import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Exec} from '@docker/actions-toolkit/lib/exec.js';
 import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
@@ -12,11 +13,21 @@ import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.j
 import {limaYamlData, limaUndockVersion} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
 
-const tmpDir = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'docker-install-'));
+let tmpDir: string;
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docker-install-'));
+  vi.spyOn(Context, 'tmpDir').mockReturnValue(tmpDir);
+  vi.stubEnv('PATH', process.env.PATH);
+  vi.stubEnv('RUNNER_TEMP', path.join(tmpDir, 'runner-temp'));
+  vi.stubEnv('RUNNER_TOOL_CACHE', path.join(tmpDir, 'runner-tool-cache'));
+});
 
 vi.mock('@actions/io', {spy: true});
 
-afterEach(function () {
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   fs.rmSync(tmpDir, {recursive: true, force: true});
 });
 
@@ -63,8 +74,6 @@ describe('download', () => {
 });
 
 describe('install on macOS', () => {
-  afterEach(() => vi.restoreAllMocks());
-
   it.each([true, false])('sets up Docker with limactl already installed: %s', async installed => {
     vi.spyOn(os, 'platform').mockReturnValue('darwin');
     vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
@@ -119,19 +128,12 @@ describe('getRelease', () => {
 });
 
 describe('limaImage', () => {
-  const originalEnv = process.env;
-  beforeEach(() => {
-    vi.resetModules();
-    process.env = {
-      ...originalEnv,
-      LIMA_IMAGES: `x86_64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-amd64.img@sha256:f6529be56da3429a56e4f5ef202bf4958201bc63f8541e478caa6e8eb712e635
+  it('returns custom images', () => {
+    vi.stubEnv(
+      'LIMA_IMAGES',
+      `x86_64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-amd64.img@sha256:f6529be56da3429a56e4f5ef202bf4958201bc63f8541e478caa6e8eb712e635
 aarch64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-arm64.img`
-    };
-  });
-  afterEach(() => {
-    process.env = originalEnv;
-  });
-  it('returns custom images', async () => {
+    );
     expect(Install.limaCustomImages()).toEqual([
       {
         location:
