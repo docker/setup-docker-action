@@ -13,6 +13,7 @@ import {Context} from '@docker/actions-toolkit/lib/context.js';
 import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Exec} from '@docker/actions-toolkit/lib/exec.js';
 import {GitHub} from '@docker/actions-toolkit/lib/github/github.js';
+import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
 import {Regctl} from '@docker/actions-toolkit/lib/regclient/regctl.js';
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 import {Util} from '@docker/actions-toolkit/lib/util.js';
@@ -21,6 +22,9 @@ import {limaYamlData, dockerServiceLogsPs1, setupDockerWinPs1, limaUndockVersion
 
 import {GitHubRelease} from '@docker/actions-toolkit/lib/types/github/github.js';
 import {Image} from '@docker/actions-toolkit/lib/types/oci/config.js';
+
+// renovate: datasource=custom.actions-toolkit depName=lima
+const limaDefaultVersion = 'v2.3.1';
 
 export interface InstallSourceImage {
   type: 'image';
@@ -257,11 +261,15 @@ export class Install {
     const dockerHost = `unix://${limaDir}/docker.sock`;
 
     if (!(await Install.limaInstalled())) {
-      await this.brewInstall('lima');
+      await core.group('Download and install Lima', async () => {
+        const lima = new LimaInstall({githubToken: this.githubToken});
+        const archive = await lima.download(limaDefaultVersion);
+        await lima.install(archive);
+      });
     }
 
     await core.group('Lima version', async () => {
-      await Exec.exec('lima', ['--version']);
+      await Exec.exec('limactl', ['--version']);
     });
 
     await core.group('Creating lima config', async () => {
@@ -700,7 +708,7 @@ EOF`,
 
   private static async limaInstalled(): Promise<boolean> {
     return await io
-      .which('lima', true)
+      .which('limactl', true)
       .then(res => {
         core.debug(`docker.Install.limaInstalled ok: ${res}`);
         return true;
@@ -763,73 +771,5 @@ EOF`,
       digest: configDigest
     });
     return <Image>JSON.parse(blob);
-  }
-
-  private async brewInstall(packageName: string, revision?: string): Promise<void> {
-    // avoid brew to auto update and upgrade unrelated packages.
-    const envs = Object.assign({}, process.env, {
-      HOMEBREW_NO_AUTO_UPDATE: '1',
-      HOMEBREW_NO_INSTALL_UPGRADE: '1',
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-    }) as {
-      [key: string]: string;
-    };
-
-    await core.group(`Installing ${packageName}`, async () => {
-      if (!revision) {
-        await Exec.exec('brew', ['install', packageName]);
-      } else {
-        const dockerTap = 'docker-actions-toolkit/tap';
-        const hasDockerTap = await Exec.getExecOutput('brew', ['tap'], {
-          ignoreReturnCode: true,
-          silent: true,
-          env: envs
-        }).then(res => {
-          if (res.stderr.length > 0 && res.exitCode != 0) {
-            throw new Error(res.stderr);
-          }
-          for (const line of res.stdout.trim().split('\n')) {
-            if (line.includes(dockerTap)) {
-              return true;
-            }
-          }
-          return false;
-        });
-        if (!hasDockerTap) {
-          await Exec.exec('brew', ['tap-new', dockerTap], {env: envs});
-        }
-        const brewRepoTapPath = await Exec.getExecOutput('brew', ['--repo', dockerTap], {
-          ignoreReturnCode: true,
-          silent: true,
-          env: envs
-        }).then(res => {
-          if (res.stderr.length > 0 && res.exitCode != 0) {
-            throw new Error(res.stderr);
-          }
-          return res.stdout.trim();
-        });
-        const formulaURL = `https://raw.githubusercontent.com/Homebrew/homebrew-core/${revision}/Formula/${packageName.charAt(0)}/${packageName}.rb`;
-        await tc.downloadTool(formulaURL, path.join(brewRepoTapPath, 'Formula', `${packageName}.rb`));
-        const hasFormulaInstalled = await Exec.getExecOutput('brew', ['ls', '-1'], {
-          ignoreReturnCode: true,
-          silent: true,
-          env: envs
-        }).then(res => {
-          if (res.stderr.length > 0 && res.exitCode != 0) {
-            throw new Error(res.stderr);
-          }
-          for (const line of res.stdout.trim().split('\n')) {
-            if (line.trim() == packageName) {
-              return true;
-            }
-          }
-          return false;
-        });
-        if (hasFormulaInstalled) {
-          await Exec.exec('brew', ['uninstall', packageName, '--ignore-dependencies'], {env: envs});
-        }
-        await Exec.exec('brew', ['install', `${dockerTap}/${packageName}`], {env: envs});
-      }
-    });
   }
 }
