@@ -3,7 +3,6 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import {parseArgs} from 'util';
 import retry from 'async-retry';
 import handlebars from 'handlebars';
 import * as core from '@actions/core';
@@ -290,16 +289,6 @@ export class Install {
       fs.writeFileSync(path.join(limaDir, 'lima.yaml'), limaCfg);
       core.info(limaCfg);
     });
-
-    if (Install.limaNeedsQemu()) {
-      if (!(await Install.qemuInstalled())) {
-        await this.brewInstall('qemu');
-      }
-      const qemuBin = await Install.qemuBin();
-      await core.group('QEMU version', async () => {
-        await Exec.exec(qemuBin, ['--version']);
-      });
-    }
 
     // lima might already be started on the runner so env var added in download
     // method is not expanded to the running process.
@@ -722,33 +711,6 @@ EOF`,
       });
   }
 
-  private static async qemuBin(): Promise<string> {
-    switch (os.arch()) {
-      case 'x64': {
-        return `qemu-system-x86_64`;
-      }
-      case 'arm64': {
-        return `qemu-system-aarch64`;
-      }
-      default: {
-        return `qemu-system-${os.arch()}`;
-      }
-    }
-  }
-
-  private static async qemuInstalled(): Promise<boolean> {
-    return await io
-      .which(await Install.qemuBin(), true)
-      .then(res => {
-        core.debug(`docker.Install.qemuInstalled ok: ${res}`);
-        return true;
-      })
-      .catch(error => {
-        core.debug(`docker.Install.qemuInstalled error: ${error}`);
-        return false;
-      });
-  }
-
   public static async getRelease(version: string, githubToken?: string): Promise<GitHubRelease> {
     const github = new GitHub({token: githubToken});
     const releases = await github.releases('Docker', {
@@ -764,18 +726,6 @@ EOF`,
       return releases['v' + version];
     }
     return releases[version];
-  }
-
-  public static limaNeedsQemu(): boolean {
-    const args = (process.env.LIMA_START_ARGS || '').match(/(?:[^\s"]|"[^"]*")+/g) || [];
-    const {values} = parseArgs({
-      args: args.map(arg => arg.replace(/"/g, '')),
-      options: {'vm-type': {type: 'string'}, set: {type: 'string'}},
-      strict: false,
-      allowPositionals: true
-    });
-    // Arbitrary YAML expressions can override vmType after --vm-type.
-    return values.set !== undefined || values['vm-type'] === 'qemu';
   }
 
   public static limaCustomImages(): LimaImage[] {

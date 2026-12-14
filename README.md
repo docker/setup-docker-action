@@ -18,7 +18,7 @@ Works on Linux, macOS and Windows.
 
 > [!WARNING]
 > Does not work on macOS runners with ARM architecture (no nested virtualization):
-> * https://github.com/crazy-max/ghaction-setup-docker/pull/53
+> * https://github.com/docker/setup-docker-action/pull/53
 > * https://github.com/docker/actions-toolkit/issues/317
 
 ![Screenshot](.github/setup-docker-action.png)
@@ -29,6 +29,7 @@ ___
   * [Quick start](#quick-start)
   * [Daemon configuration](#daemon-configuration)
   * [Define custom `limactl start` arguments (macOS)](#define-custom-limactl-start-arguments-macos)
+  * [Use the QEMU driver (macOS)](#use-the-qemu-driver-macos)
 * [Customizing](#customizing)
   * [inputs](#inputs)
   * [inputs.version](#inputsversion)
@@ -87,10 +88,6 @@ jobs:
 
 ### Define custom `limactl start` arguments (macOS)
 
-The action uses Lima's VZ driver by default. For a different guest architecture
-or a QEMU-specific option such as `--mount-type=9p`, include `--vm-type=qemu`
-in `LIMA_START_ARGS`.
-
 You can define custom [`limactl start` arguments](https://lima-vm.io/docs/reference/limactl_start/)
 using the `LIMA_START_ARGS` environment variable to customize the VM:
 
@@ -102,13 +99,34 @@ on:
 
 jobs:
   docker:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       -
         name: Set up Docker
         uses: docker/setup-docker-action@v5
         env:
           LIMA_START_ARGS: --cpus 4 --memory 8
+```
+
+### Use the QEMU driver (macOS)
+
+The action uses Lima's VZ driver by default. For a different guest architecture
+or a QEMU-specific option such as `--mount-type=9p`, install QEMU before
+running the action and select the driver in `LIMA_START_ARGS`.
+
+```yaml
+jobs:
+  docker:
+    runs-on: macos-26-intel
+    steps:
+      -
+        name: Install QEMU
+        run: brew install qemu
+      -
+        name: Set up Docker
+        uses: docker/setup-docker-action@v5
+        env:
+          LIMA_START_ARGS: --vm-type=qemu --mount-type=9p
 ```
 
 ## Customizing
