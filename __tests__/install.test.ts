@@ -1,14 +1,17 @@
 import {describe, expect, vi, test, beforeEach, afterEach, it} from 'vitest';
 import fs from 'fs';
+import fsp from 'fs/promises';
 import handlebars from 'handlebars';
 import os from 'os';
 import path from 'path';
 import * as io from '@actions/io';
+import * as tc from '@actions/tool-cache';
 
 import {Context} from '@docker/actions-toolkit/lib/context.js';
 import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Exec} from '@docker/actions-toolkit/lib/exec.js';
 import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
+import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 
 import {limaYamlData, limaUndockVersion} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
@@ -24,6 +27,7 @@ beforeEach(() => {
 });
 
 vi.mock('@actions/io', {spy: true});
+vi.mock('@actions/tool-cache', {spy: true});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -73,6 +77,48 @@ describe('download', () => {
   }, 100000);
 });
 
+function localDownload(): Install {
+  vi.spyOn(os, 'platform').mockReturnValue('linux');
+  vi.spyOn(Undock.prototype, 'run').mockImplementation(async ({dist}) => {
+    fs.writeFileSync(path.join(dist, 'docker'), 'fixture');
+  });
+  return new Install({source: image('master'), runDir: tmpDir});
+}
+
+it('sets executable permissions before caching the binaries', async () => {
+  const instance = localDownload();
+  const pending = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const chmod = vi.spyOn(fsp, 'chmod').mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+
+  const download = instance.download();
+  await Promise.race([started.promise, download]);
+  expect(chmod).toHaveBeenCalledWith(expect.stringMatching(/docker$/), 0o755);
+  expect(tc.cacheDir).not.toHaveBeenCalled();
+
+  pending.resolve();
+  await expect(download).resolves.toBe(tmpDir);
+  expect(instance.toolDir).toBe(tmpDir);
+});
+
+it('propagates permission failures before caching or installing', async () => {
+  const instance = localDownload();
+  vi.spyOn(fsp, 'chmod').mockRejectedValueOnce(new Error('chmod failed'));
+  await expect(instance.download()).rejects.toThrow('chmod failed');
+  expect(tc.cacheDir).not.toHaveBeenCalled();
+  await expect(instance.install()).rejects.toThrow('Run download first');
+});
+
+it('requires a completed download before installation', async () => {
+  const instance = new Install({runDir: tmpDir});
+  expect(() => instance.toolDir).toThrow('Run download first');
+  await expect(instance.install()).rejects.toThrow('Run download first');
+});
+
 describe('install on macOS', () => {
   it.each([true, false])('sets up Docker with limactl already installed: %s', async installed => {
     vi.spyOn(os, 'platform').mockReturnValue('darwin');
@@ -88,7 +134,15 @@ describe('install on macOS', () => {
     vi.spyOn(Exec, 'exec').mockResolvedValue(0);
     vi.spyOn(Docker, 'exec').mockResolvedValue(0);
 
-    await new Install({runDir: tmpDir}).install();
+    const instance = new Install({runDir: tmpDir});
+    vi.spyOn(Install, 'getRelease').mockResolvedValue({tag_name: 'v29.0.0'} as Awaited<
+      ReturnType<typeof Install.getRelease>
+    >);
+    vi.mocked(tc.downloadTool).mockResolvedValueOnce('docker.tgz');
+    vi.mocked(tc.extractTar).mockResolvedValueOnce(tmpDir);
+    vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+    await instance.download();
+    await instance.install();
 
     expect(which).toHaveBeenCalledWith('limactl', true);
     expect(download).toHaveBeenCalledTimes(installed ? 0 : 1);
