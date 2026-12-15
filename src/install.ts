@@ -18,13 +18,11 @@ import {Regctl} from '@docker/actions-toolkit/lib/regclient/regctl.js';
 import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
 import {Util} from '@docker/actions-toolkit/lib/util.js';
 
-import {limaYamlData, dockerServiceLogsPs1, setupDockerWinPs1, limaUndockVersion} from './assets.js';
+import {limaYamlData, dockerServiceLogsPs1, setupDockerWinPs1} from './assets.js';
+import {limaDefaultVersion} from './versions.js';
 
 import {GitHubRelease} from '@docker/actions-toolkit/lib/types/github/github.js';
 import {Image} from '@docker/actions-toolkit/lib/types/oci/config.js';
-
-// renovate: datasource=custom.actions-toolkit depName=lima
-const limaDefaultVersion = 'v2.3.1';
 
 export interface InstallSourceImage {
   type: 'image';
@@ -42,7 +40,6 @@ export type InstallSource = InstallSourceImage | InstallSourceArchive;
 export interface InstallOpts {
   source?: InstallSource;
 
-  // ...
   runDir: string;
   contextName?: string;
   daemonConfig?: string;
@@ -77,7 +74,7 @@ export class Install {
 
   private gitCommit: string | undefined;
 
-  private readonly limaInstanceName = 'docker-actions-toolkit';
+  private readonly limaInstanceName = 'setup-docker-action';
 
   constructor(opts: InstallOpts) {
     this.runDir = opts.runDir;
@@ -96,7 +93,10 @@ export class Install {
   }
 
   get toolDir(): string {
-    return this._toolDir || Context.tmpDir();
+    if (!this._toolDir) {
+      throw new Error('toolDir must be set. Run download first.');
+    }
+    return this._toolDir;
   }
 
   public async download(): Promise<string> {
@@ -133,17 +133,12 @@ export class Install {
     }
 
     core.info('Fixing perms');
-    fs.readdir(path.join(extractFolder), function (err, files) {
-      if (err) {
-        throw err;
+    for (const file of await fsp.readdir(extractFolder)) {
+      const filePath = path.join(extractFolder, file);
+      if (!Util.isDirectory(filePath)) {
+        await fsp.chmod(filePath, 0o755);
       }
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      files.forEach(function (file, index) {
-        if (!Util.isDirectory(path.join(extractFolder, file))) {
-          fs.chmodSync(path.join(extractFolder, file), '0755');
-        }
-      });
-    });
+    }
 
     const tooldir = await tc.cacheDir(extractFolder, cacheKey, this._version.replace(/(0+)([1-9]+)/, '$2'));
     core.addPath(tooldir);
@@ -154,7 +149,7 @@ export class Install {
   }
 
   private async downloadSourceImage(platform: string): Promise<string> {
-    const dest = path.join(Context.tmpDir(), 'docker-install-image');
+    const dest = await fsp.mkdtemp(path.join(Context.tmpDir(), 'docker-install-image-'));
     const cliImage = `dockereng/cli-bin:${this._version}`;
     const engineImage = `moby/moby-bin:${this._version}`;
 
@@ -211,9 +206,9 @@ export class Install {
 
     let extractFolder;
     if (os.platform() == 'win32') {
-      extractFolder = await tc.extractZip(downloadPath, extractFolder);
+      extractFolder = await tc.extractZip(downloadPath);
     } else {
-      extractFolder = await tc.extractTar(downloadPath, extractFolder);
+      extractFolder = await tc.extractTar(downloadPath);
     }
     if (Util.isDirectory(path.join(extractFolder, component))) {
       extractFolder = path.join(extractFolder, component);
@@ -223,9 +218,7 @@ export class Install {
   }
 
   public async install(): Promise<string> {
-    if (!this.toolDir) {
-      throw new Error('toolDir must be set. Run download first.');
-    }
+    const toolDir = this.toolDir;
     if (!this.runDir) {
       throw new Error('runDir must be set');
     }
@@ -237,13 +230,13 @@ export class Install {
     }
     switch (platform) {
       case 'darwin': {
-        return await this.installDarwin();
+        return this.installDarwin(toolDir);
       }
       case 'linux': {
-        return await this.installLinux();
+        return this.installLinux(toolDir);
       }
       case 'win32': {
-        return await this.installWindows();
+        return this.installWindows(toolDir);
       }
       default: {
         throw new Error(`Unsupported platform: ${os.platform()}`);
@@ -251,7 +244,7 @@ export class Install {
     }
   }
 
-  private async installDarwin(): Promise<string> {
+  private async installDarwin(toolDir: string): Promise<string> {
     if (this.source.type == 'image' && !this.gitCommit) {
       throw new Error('gitCommit must be set. Run download first.');
     }
@@ -263,7 +256,7 @@ export class Install {
     if (!(await Install.limaInstalled())) {
       await core.group('Download and install Lima', async () => {
         const lima = new LimaInstall({githubToken: this.githubToken});
-        const archive = await lima.download(limaDefaultVersion);
+        const archive = await lima.download(process.env.LIMA_VERSION?.trim() || limaDefaultVersion, true);
         await lima.install(archive);
       });
     }
@@ -290,8 +283,7 @@ export class Install {
         srcType: src.type,
         srcArchiveVersion: this._version, // Use the resolved version (e.g. latest -> 27.4.0)
         srcArchiveChannel: srcArchive.channel,
-        srcImageTag: (src as InstallSourceImage).tag,
-        undockVersion: limaUndockVersion
+        srcImageTag: (src as InstallSourceImage).tag
       });
       core.info(`Writing lima config to ${path.join(limaDir, 'lima.yaml')}`);
       fs.writeFileSync(path.join(limaDir, 'lima.yaml'), limaCfg);
@@ -301,7 +293,7 @@ export class Install {
     // lima might already be started on the runner so env var added in download
     // method is not expanded to the running process.
     const envs = Object.assign({}, process.env, {
-      PATH: `${this.toolDir}:${process.env.PATH}`
+      PATH: `${toolDir}:${process.env.PATH}`
     }) as {
       [key: string]: string;
     };
@@ -319,7 +311,7 @@ export class Install {
         await Exec.exec(`limactl ${limaStartArgs.join(' ')}`, [], {env: envs});
       } catch (e) {
         await this.printDarwinDiagnostics();
-        fsp
+        await fsp
           .readdir(limaDir)
           .then(files => {
             files
@@ -347,12 +339,12 @@ export class Install {
     return dockerHost;
   }
 
-  private async installLinux(): Promise<string> {
+  private async installLinux(toolDir: string): Promise<string> {
     const dockerHost = `unix://${path.join(this.runDir, 'docker.sock')}`;
     await io.mkdirP(this.runDir);
 
     const daemonConfigPath = path.join(this.runDir, 'daemon.json');
-    await fs.writeFileSync(daemonConfigPath, '{}');
+    fs.writeFileSync(daemonConfigPath, '{}');
 
     let daemonConfig = undefined;
     const daemonConfigDefaultPath = '/etc/docker/daemon.json';
@@ -375,7 +367,7 @@ export class Install {
     }
 
     const envs = Object.assign({}, process.env, {
-      PATH: `${this.toolDir}:${process.env.PATH}`,
+      PATH: `${toolDir}:${process.env.PATH}`,
       XDG_RUNTIME_DIR: (this.rootless && this.runDir) || undefined
     }) as {
       [key: string]: string;
@@ -383,9 +375,9 @@ export class Install {
 
     await core.group('Start Docker daemon', async () => {
       const bashPath: string = await io.which('bash', true);
-      let dockerPath = `${this.toolDir}/dockerd`;
+      let dockerPath = `${toolDir}/dockerd`;
       if (this.rootless) {
-        dockerPath = `${this.toolDir}/dockerd-rootless.sh`;
+        dockerPath = `${toolDir}/dockerd-rootless.sh`;
         if (
           process.env.RUNNER_ENVIRONMENT === 'github-hosted' &&
           fs.existsSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') &&
@@ -404,7 +396,7 @@ export class Install {
       }
       core.info(`[command] ${cmd}`); // https://github.com/actions/toolkit/blob/3d652d3133965f63309e4b2e1c8852cdbdcb3833/packages/exec/src/toolrunner.ts#L47
       const sudo = this.rootless ? '' : 'sudo ';
-      const proc = await child_process.spawn(
+      const proc = child_process.spawn(
         // We can't use Exec.exec here because we need to detach the process to
         // avoid killing it when the action finishes running. Even if detached,
         // we also need to run dockerd in a subshell and unref the process so
@@ -424,30 +416,21 @@ EOF`,
       await Util.sleep(3);
       const retries = 10;
       await retry(
-        async bail => {
-          try {
-            await Exec.getExecOutput(`docker version`, undefined, {
-              silent: true,
-              env: Object.assign({}, envs, {
-                DOCKER_HOST: dockerHost,
-                DOCKER_CONTENT_TRUST: 'false'
-              }) as {
-                [key: string]: string;
-              }
-            });
-          } catch (e) {
-            bail(e);
-          }
-        },
+        () =>
+          Exec.getExecOutput('docker version', undefined, {
+            silent: true,
+            env: {...envs, DOCKER_HOST: dockerHost, DOCKER_CONTENT_TRUST: 'false'}
+          }),
         {
-          retries: retries,
+          retries,
           minTimeout: 1000,
+          factor: 1,
           onRetry: (err, i) => {
             core.info(`${err}. Retrying (${i}/${retries})...`);
           }
         }
       );
-      core.info(`Docker daemon started started successfully`);
+      core.info(`Docker daemon started successfully`);
     });
 
     await core.group('Create Docker context', async () => {
@@ -458,7 +441,7 @@ EOF`,
     return dockerHost;
   }
 
-  private async installWindows(): Promise<string> {
+  private async installWindows(toolDir: string): Promise<string> {
     const dockerHostSocket = 'npipe:////./pipe/setup_docker_action';
 
     let daemonConfig = undefined;
@@ -482,7 +465,7 @@ EOF`,
     }
 
     const params = {
-      ToolDir: this.toolDir,
+      ToolDir: toolDir,
       RunDir: this.runDir,
       DockerHostSocket: dockerHostSocket,
       DaemonConfig: daemonConfigStr
@@ -579,7 +562,7 @@ EOF`,
     await this.printDarwinGuestCommandOutput('Archive install script log', [
       'sudo',
       'cat',
-      '/var/log/docker-actions-toolkit-archive-install.log'
+      '/var/log/setup-docker-action-archive-install.log'
     ]);
     await this.printDarwinGuestCommandOutput('Docker daemon logs', [
       'sudo',

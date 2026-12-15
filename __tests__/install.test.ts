@@ -1,22 +1,41 @@
 import {describe, expect, vi, test, beforeEach, afterEach, it} from 'vitest';
+import * as child_process from 'child_process';
 import fs from 'fs';
+import fsp from 'fs/promises';
 import handlebars from 'handlebars';
 import os from 'os';
 import path from 'path';
 import * as io from '@actions/io';
+import * as tc from '@actions/tool-cache';
 
+import {Context} from '@docker/actions-toolkit/lib/context.js';
 import {Docker} from '@docker/actions-toolkit/lib/docker/docker.js';
 import {Exec} from '@docker/actions-toolkit/lib/exec.js';
 import {Install as LimaInstall} from '@docker/actions-toolkit/lib/lima/install.js';
+import {Undock} from '@docker/actions-toolkit/lib/undock/undock.js';
+import {Util} from '@docker/actions-toolkit/lib/util.js';
 
-import {limaYamlData, limaUndockVersion} from '../src/assets.js';
+import {limaDefaultVersion, undockDefaultVersion} from '../src/versions.js';
+import {limaYamlData} from '../src/assets.js';
 import {Install, InstallSourceArchive, InstallSourceImage} from '../src/install.js';
 
-const tmpDir = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'docker-install-'));
+let tmpDir: string;
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docker-install-'));
+  vi.spyOn(Context, 'tmpDir').mockReturnValue(tmpDir);
+  vi.stubEnv('PATH', process.env.PATH);
+  vi.stubEnv('RUNNER_TEMP', path.join(tmpDir, 'runner-temp'));
+  vi.stubEnv('RUNNER_TOOL_CACHE', path.join(tmpDir, 'runner-tool-cache'));
+});
 
 vi.mock('@actions/io', {spy: true});
+vi.mock('@actions/tool-cache', {spy: true});
+vi.mock('child_process', {spy: true});
 
-afterEach(function () {
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   fs.rmSync(tmpDir, {recursive: true, force: true});
 });
 
@@ -62,30 +81,103 @@ describe('download', () => {
   }, 100000);
 });
 
-describe('install on macOS', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it.each([true, false])('sets up Docker with limactl already installed: %s', async installed => {
-    vi.spyOn(os, 'platform').mockReturnValue('darwin');
-    vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
-    const which = vi.mocked(io.which);
-    if (installed) {
-      which.mockResolvedValueOnce('/usr/local/bin/limactl');
-    } else {
-      which.mockRejectedValueOnce(new Error('limactl not found'));
-    }
-    const download = vi.spyOn(LimaInstall.prototype, 'download').mockResolvedValue('lima.tar.gz');
-    const install = vi.spyOn(LimaInstall.prototype, 'install').mockResolvedValue('/tmp/bin/limactl');
-    vi.spyOn(Exec, 'exec').mockResolvedValue(0);
-    vi.spyOn(Docker, 'exec').mockResolvedValue(0);
-
-    await new Install({runDir: tmpDir}).install();
-
-    expect(which).toHaveBeenCalledWith('limactl', true);
-    expect(download).toHaveBeenCalledTimes(installed ? 0 : 1);
-    expect(install.mock.calls).toEqual(installed ? [] : [['lima.tar.gz']]);
-    expect(Exec.exec).toHaveBeenCalledWith('limactl', ['--version']);
+function localDownload(): Install {
+  vi.spyOn(os, 'platform').mockReturnValue('linux');
+  vi.spyOn(Undock.prototype, 'run').mockImplementation(async ({dist}) => {
+    fs.writeFileSync(path.join(dist, 'docker'), 'fixture');
   });
+  return new Install({source: image('master'), runDir: tmpDir});
+}
+
+it('sets executable permissions before caching the binaries', async () => {
+  const instance = localDownload();
+  const pending = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const chmod = vi.spyOn(fsp, 'chmod').mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+
+  const download = instance.download();
+  await Promise.race([started.promise, download]);
+  expect(chmod).toHaveBeenCalledWith(expect.stringMatching(/docker$/), 0o755);
+  expect(tc.cacheDir).not.toHaveBeenCalled();
+
+  pending.resolve();
+  await expect(download).resolves.toBe(tmpDir);
+  expect(instance.toolDir).toBe(tmpDir);
+});
+
+it('propagates permission failures before caching or installing', async () => {
+  const instance = localDownload();
+  vi.spyOn(fsp, 'chmod').mockRejectedValueOnce(new Error('chmod failed'));
+  await expect(instance.download()).rejects.toThrow('chmod failed');
+  expect(tc.cacheDir).not.toHaveBeenCalled();
+  await expect(instance.install()).rejects.toThrow('Run download first');
+});
+
+it('requires a completed download before installation', async () => {
+  const instance = new Install({runDir: tmpDir});
+  expect(() => instance.toolDir).toThrow('Run download first');
+  await expect(instance.install()).rejects.toThrow('Run download first');
+});
+
+it('retries docker version while the daemon starts', async () => {
+  const instance = localDownload();
+  vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+  await instance.download();
+  vi.mocked(io.which).mockResolvedValueOnce('/bin/bash');
+  vi.mocked(child_process.spawn).mockReturnValueOnce(new child_process.ChildProcess());
+  vi.spyOn(Util, 'sleep').mockResolvedValue(undefined);
+  const probe = vi
+    .spyOn(Exec, 'getExecOutput')
+    .mockRejectedValueOnce(new Error('daemon unavailable'))
+    .mockResolvedValueOnce({exitCode: 0, stdout: '', stderr: ''});
+  vi.spyOn(Docker, 'exec').mockResolvedValue(0);
+  await instance.install();
+  expect(probe).toHaveBeenCalledTimes(2);
+});
+
+describe('install on macOS', () => {
+  it.each([
+    {installed: true, version: 'v2.3.0', downloads: []},
+    {installed: false, version: undefined, downloads: [[limaDefaultVersion, true]]},
+    {installed: false, version: '  ', downloads: [[limaDefaultVersion, true]]},
+    {installed: false, version: ' v2.3.0 ', downloads: [['v2.3.0', true]]}
+  ])(
+    'sets up Docker with limactl installed=$installed and LIMA_VERSION=$version',
+    async ({installed, version, downloads}) => {
+      vi.stubEnv('LIMA_VERSION', version);
+      vi.spyOn(os, 'platform').mockReturnValue('darwin');
+      vi.spyOn(os, 'homedir').mockReturnValue(tmpDir);
+      const which = vi.mocked(io.which);
+      if (installed) {
+        which.mockResolvedValueOnce('/usr/local/bin/limactl');
+      } else {
+        which.mockRejectedValueOnce(new Error('limactl not found'));
+      }
+      const download = vi.spyOn(LimaInstall.prototype, 'download').mockResolvedValue('lima.tar.gz');
+      const install = vi.spyOn(LimaInstall.prototype, 'install').mockResolvedValue('/tmp/bin/limactl');
+      vi.spyOn(Exec, 'exec').mockResolvedValue(0);
+      vi.spyOn(Docker, 'exec').mockResolvedValue(0);
+
+      const instance = new Install({runDir: tmpDir});
+      vi.spyOn(Install, 'getRelease').mockResolvedValue({tag_name: 'v29.0.0'} as Awaited<
+        ReturnType<typeof Install.getRelease>
+      >);
+      vi.mocked(tc.downloadTool).mockResolvedValueOnce('docker.tgz');
+      vi.mocked(tc.extractTar).mockResolvedValueOnce(tmpDir);
+      vi.mocked(tc.cacheDir).mockResolvedValueOnce(tmpDir);
+      await instance.download();
+      await instance.install();
+
+      expect(which).toHaveBeenCalledWith('limactl', true);
+      expect(download.mock.calls).toEqual(downloads);
+      expect(install.mock.calls).toEqual(installed ? [] : [['lima.tar.gz']]);
+      expect(Exec.exec).toHaveBeenCalledWith('limactl', ['--version']);
+    }
+  );
 });
 
 describe('getRelease', () => {
@@ -119,19 +211,12 @@ describe('getRelease', () => {
 });
 
 describe('limaImage', () => {
-  const originalEnv = process.env;
-  beforeEach(() => {
-    vi.resetModules();
-    process.env = {
-      ...originalEnv,
-      LIMA_IMAGES: `x86_64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-amd64.img@sha256:f6529be56da3429a56e4f5ef202bf4958201bc63f8541e478caa6e8eb712e635
+  it('returns custom images', () => {
+    vi.stubEnv(
+      'LIMA_IMAGES',
+      `x86_64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-amd64.img@sha256:f6529be56da3429a56e4f5ef202bf4958201bc63f8541e478caa6e8eb712e635
 aarch64:https://cloud-images.ubuntu.com/releases/23.10/release-20231011/ubuntu-23.10-server-cloudimg-arm64.img`
-    };
-  });
-  afterEach(() => {
-    process.env = originalEnv;
-  });
-  it('returns custom images', async () => {
+    );
     expect(Install.limaCustomImages()).toEqual([
       {
         location:
@@ -163,12 +248,11 @@ describe('limaYamlData', () => {
       srcType: 'image',
       srcArchiveVersion: '29.0.0',
       srcArchiveChannel: 'stable',
-      srcImageTag: '29.0.0',
-      undockVersion: limaUndockVersion
+      srcImageTag: '29.0.0'
     });
 
     expect(limaCfg).toContain(
-      `url="https://github.com/crazy-max/undock/releases/download/v${limaUndockVersion}/undock_${limaUndockVersion}_linux_$arch.tar.gz"`
+      `url="https://github.com/crazy-max/undock/releases/download/${undockDefaultVersion}/undock_${undockDefaultVersion.slice(1)}_linux_$arch.tar.gz"`
     );
   });
 });

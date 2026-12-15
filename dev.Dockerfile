@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24
-# renovate: datasource=github-releases depName=crazy-max/undock
+# renovate: datasource=custom.actions-toolkit depName=undock
 ARG UNDOCK_VERSION=0.15.0
-# renovate: datasource=github-releases depName=regclient/regclient
+# renovate: datasource=custom.actions-toolkit depName=regclient
 ARG REGCTL_VERSION=v0.12.0
 
 FROM crazymax/undock:${UNDOCK_VERSION} AS undock

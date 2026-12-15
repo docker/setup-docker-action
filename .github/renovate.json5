@@ -50,7 +50,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["src/main.ts", "src/install.ts", "src/assets.ts", "dev.Dockerfile"],
+      "managerFilePatterns": ["src/versions.ts", "dev.Dockerfile"],
       "matchStrings": [
         "renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)[ \\t]*\\r?\\n[ \\t]*(?:ARG \\w+=|(?:export )?const \\w+ = ')(?<currentValue>v?[0-9][0-9A-Za-z.+-]*)"
       ]
@@ -63,6 +63,13 @@
     }
   },
   "packageRules": [
+    {
+      // Undock release tags start with v, but its Docker image tags omit the prefix.
+      "matchDatasources": ["custom.actions-toolkit"],
+      "matchPackageNames": ["undock"],
+      "matchFileNames": ["dev.Dockerfile"],
+      "extractVersion": "^v(?<version>.+)$"
+    },
     {
       // The toolkit manifests publish the selected version without a release timestamp.
       "matchDatasources": ["custom.actions-toolkit"],
